@@ -1,0 +1,23 @@
+[project]
+name = "trial-watch"
+version = "0.1.0"
+description = "Tracks changes to the primary outcomes of registered clinical trials"
+requires-python = ">=3.12,<3.13"
+license = "MIT"
+dependencies = ["httpx", "pyarrow"]
+
+[dependency-groups]
+dev = ["pytest", "ruff"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
