@@ -20,7 +20,8 @@ flowchart LR
 - **Scope:** interventional trials with a primary completion date in 2024 or later.
 - **History:** each capture saves only the trials whose tracked fields changed.
 - **Comparison:** outcomes are added, removed, or changed in measure, time frame or description. Order, letter case and
-  spacing do not count.
+  spacing do not count. A renamed outcome is one change, not a removal plus an addition, when the names are similar or
+  when one name contains all the words of the other ("PFS" and "Progression-Free Survival (PFS)").
 - **Timing:** before the start, after the start, or after primary completion. It says `unknown` when the registry gives only
   a month and the dates cannot decide.
 

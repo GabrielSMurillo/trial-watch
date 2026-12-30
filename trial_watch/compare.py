@@ -8,6 +8,8 @@ import unicodedata
 from difflib import SequenceMatcher
 
 SIMILAR = 0.6
+NUMBERS_WEIGHT = 0.2
+FILLER = {"a", "an", "and", "at", "by", "for", "from", "in", "of", "on", "or", "the", "to", "with"}
 
 
 def normalize(text: str) -> str:
@@ -20,33 +22,51 @@ def _key(outcome: dict, *fields: str) -> tuple[str, ...]:
     return tuple(normalize(outcome[f]) for f in fields)
 
 
-def _similarity(a: dict, b: dict) -> float:
-    return SequenceMatcher(
-        None, normalize(a["measure"]), normalize(b["measure"]), autojunk=False
-    ).ratio()
+def _words(text: str) -> set[str]:
+    return set(re.findall(r"\w+", normalize(text))) - FILLER
+
+
+def _numbers(outcome: dict) -> set[str]:
+    return set(re.findall(r"\d+", normalize(f"{outcome['measure']} {outcome['time_frame']}")))
+
+
+def _score(a: dict, b: dict) -> tuple[bool, float] | None:
+    """How well two outcomes fit as one, or None when their names are too different to pair.
+
+    A short name whose words all appear in the longer one also fits: 'PFS' and
+    'Progression-Free Survival (PFS)'. Shared numbers help to tell '6 weeks' from '12 weeks'.
+    """
+    old, new = normalize(a["measure"]), normalize(b["measure"])
+    similarity = SequenceMatcher(None, old, new, autojunk=False).ratio()
+    words = sorted((_words(old), _words(new)), key=len)
+    if similarity < SIMILAR and not (words[0] and words[0] <= words[1]):
+        return None
+    numbers_a, numbers_b = _numbers(a), _numbers(b)
+    union = numbers_a | numbers_b
+    shared = len(numbers_a & numbers_b) / len(union) if union else 1.0
+    return old == new, similarity + NUMBERS_WEIGHT * shared
 
 
 def _pair(before: list[dict], after: list[dict]):
     """Match outcomes from the strictest rule to the loosest, so order never matters."""
     old, new, pairs = list(before), list(after), []
-    for fields in (
-        ("measure", "time_frame", "description"),
-        ("measure", "time_frame"),
-        ("measure",),
-    ):
+    for fields in (("measure", "time_frame", "description"), ("measure", "time_frame")):
         for a in list(old):
             match = next((b for b in new if _key(a, *fields) == _key(b, *fields)), None)
             if match is not None:
                 pairs.append((a, match))
                 old.remove(a)
                 new.remove(match)
-    scored = sorted(
-        ((_similarity(a, b), i, j) for i, a in enumerate(old) for j, b in enumerate(new)),
-        key=lambda s: (-s[0], s[1], s[2]),
-    )
+    scored = [
+        (score, i, j)
+        for i, a in enumerate(old)
+        for j, b in enumerate(new)
+        if (score := _score(a, b)) is not None
+    ]
+    scored.sort(key=lambda s: (not s[0][0], -s[0][1], s[1], s[2]))
     used_old, used_new = set(), set()
-    for score, i, j in scored:
-        if score >= SIMILAR and i not in used_old and j not in used_new:
+    for _, i, j in scored:
+        if i not in used_old and j not in used_new:
             pairs.append((old[i], new[j]))
             used_old.add(i)
             used_new.add(j)
